@@ -1,0 +1,105 @@
+/* PHP2Shell deck theme: dark, terminal green. Same palette as src/animation.html. */
+
+@font-face {
+  font-family: "Ubuntu Sans";
+  src: url("../fonts/UbuntuSans.ttf") format("truetype");
+  font-weight: 100 800;
+}
+@font-face {
+  font-family: "Ubuntu Sans Mono";
+  src: url("../fonts/UbuntuSansMono.ttf") format("truetype");
+  font-weight: 400 700;
+}
+
+:root {
+  --bg: #0B0F0D;
+  --panel: #111815;
+  --line: #22302A;
+  --text: #E6F0EA;
+  --muted: #8AA197;
+  --green: #3DF07A;
+  --green-dim: #2BB673;
+  --green-fill: #0F2A1A;
+  --red: #FF5C7A;
+  --red-fill: #2B1218;
+  --cyan: #5CC8FF;
+  --yellow: #FFD84D;
+  --sans: "Ubuntu Sans", "Ubuntu", "Open Sans", "Segoe UI", Arial, sans-serif;
+  --mono: "Ubuntu Sans Mono", "Ubuntu Mono", Consolas, "DejaVu Sans Mono", monospace;
+}
+
+html, body, .reveal-viewport { background: var(--bg); }
+
+.reveal {
+  font-family: var(--sans);
+  font-size: 44px;
+  line-height: 1.35;
+  color: var(--text);
+}
+.reveal .slides { text-align: left; }
+.reveal .slides > section { padding: 70px 110px 110px; box-sizing: border-box; height: 100%; }
+
+.reveal h1, .reveal h2, .reveal h3 { font-family: var(--sans); font-weight: 600; margin: 0 0 0.5em; line-height: 1.12; color: var(--green); }
+.reveal h1 { font-size: 150px; }
+.reveal h2 { font-size: 72px; }
+.reveal h3 { font-size: 50px; color: var(--text); }
+.reveal p { margin: 0 0 0.6em; }
+.reveal ul, .reveal ol { margin: 0 0 0.6em 1.1em; padding: 0; }
+.reveal li { margin: 0 0 0.35em; }
+.reveal li::marker { color: var(--green-dim); }
+.reveal strong { font-weight: 600; color: #F2FAF4; }
+.reveal a { color: var(--cyan); text-decoration: none; }
+.reveal code, .reveal .mono { font-family: var(--mono); font-size: 0.92em; }
+.reveal code { color: var(--cyan); }
+.reveal pre { font-family: var(--mono); font-size: 34px; line-height: 1.4; background: var(--panel); border: 2px solid var(--line); border-radius: 16px; padding: 28px 34px; margin: 0 0 0.6em; white-space: pre-wrap; }
+
+.reveal .muted { color: var(--muted); }
+.reveal .small { font-size: 0.75em; }
+.reveal .attacker { color: var(--red); }
+.reveal .addr { color: var(--cyan); font-family: var(--mono); }
+.reveal .hl { color: var(--yellow); }
+
+/* cover */
+.reveal section.cover { display: flex !important; flex-direction: column; justify-content: center; }
+.reveal section.cover h1 { margin-bottom: 0.12em; }
+.reveal section.cover .sub { font-size: 56px; color: var(--text); }
+.reveal section.cover .who { margin-top: 1.4em; color: var(--muted); }
+.reveal section.cover img.logo { position: absolute; right: 90px; top: 50%; transform: translateY(-50%); width: 420px; height: 420px; }
+
+/* part dividers */
+.reveal section.part { display: flex !important; flex-direction: column; justify-content: center; }
+.reveal section.part .n { font-family: var(--mono); color: var(--muted); font-size: 40px; margin-bottom: 0.4em; }
+.reveal section.part h2 { font-size: 110px; margin: 0; }
+.reveal section.part p { margin-top: 0.6em; color: var(--muted); }
+
+/* big quote, used for the first prompt */
+.reveal blockquote { margin: 0 0 0.6em; padding: 30px 40px; border-left: 6px solid var(--green); background: var(--panel); border-radius: 0 16px 16px 0; font-size: 50px; line-height: 1.3; }
+.reveal blockquote footer { margin-top: 0.6em; font-size: 0.6em; color: var(--muted); font-family: var(--mono); }
+
+/* boxes and tables */
+.reveal .box { background: var(--panel); border: 2px solid var(--line); border-radius: 18px; padding: 26px 34px; }
+.reveal .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+.reveal .cols3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 32px; }
+.reveal table { border-collapse: collapse; width: 100%; font-size: 0.82em; }
+.reveal th { text-align: left; color: var(--muted); font-weight: 400; border-bottom: 2px solid var(--line); padding: 10px 18px 10px 0; }
+.reveal td { border-bottom: 2px solid var(--line); padding: 12px 18px 12px 0; vertical-align: top; }
+
+/* placeholder marker for slides still to be written */
+.reveal .todo { display: inline-block; font-family: var(--mono); font-size: 0.6em; color: var(--yellow); border: 2px dashed var(--yellow); border-radius: 10px; padding: 4px 14px; margin-bottom: 0.8em; }
+
+/* the live animation slide: the scene is the slide background, nothing sits on top */
+.reveal section.scene { padding: 0; }
+.reveal section.scene .fragment { display: none; }
+
+/* video slide */
+.reveal section.video { padding: 0; }
+.reveal section.video video { width: 100%; height: 100%; object-fit: contain; background: var(--bg); }
+
+/* footer on every slide except cover, scene and video */
+.deck-footer { position: absolute; left: 0; right: 0; bottom: 0; height: 64px; display: flex; align-items: center; gap: 14px; padding: 0 40px; font-family: var(--sans); font-size: 20px; color: var(--muted); pointer-events: none; z-index: 5; }
+.deck-footer img { width: 40px; height: 40px; }
+.deck-footer .title { margin-left: auto; }
+.bare .deck-footer { display: none; }
+
+.reveal .progress { color: var(--green); height: 4px; }
+.reveal .slide-number { background: transparent; color: var(--muted); font-family: var(--mono); font-size: 18px; right: 40px; bottom: 22px; }

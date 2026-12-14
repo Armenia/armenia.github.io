@@ -1,0 +1,890 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PHP2Shell and not only · ARMSec 2026</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="vendor/reveal/reset.css">
+<link rel="stylesheet" href="vendor/reveal/reveal.css">
+<link rel="stylesheet" href="css/theme.css">
+<link rel="stylesheet" href="css/talk.css">
+</head>
+<body>
+<!--
+  Keys: arrows or space = next, S = speaker view with notes, F = fullscreen, O = overview.
+  Each slide is one <section>. Speaker notes go in <aside class="notes">.
+  The earlier live animation is still in src/animation.html; its slot is marked below.
+-->
+<div class="reveal">
+  <div class="slides">
+
+    <!-- 1 -->
+    <section class="cover">
+      <h1>PHP2Shell</h1>
+      <p class="sub">and not only</p>
+      <p class="who">Ruben Zakaryan · ARMSec 2026</p>
+      <img class="logo" src="assets/armsec/armsec-logo.png" alt="ARMSec foundation">
+      <aside class="notes">Who you are in one sentence. Then: two PHP bugs, how they work, and what happened when AI agents were pointed at the rest of PHP.</aside>
+    </section>
+
+    <section class="part">
+      <p class="n">01</p>
+      <h2>What is php2shell</h2>
+    </section>
+
+    <!-- 2 -->
+    <section>
+      <p class="kicker">What is php2shell</p>
+      <h2>Two bugs in PHP itself</h2>
+      <div class="cols" style="margin-bottom:34px">
+        <div class="box cve"><p class="id">CVE-2026-109618</p><h3>Memory runs out mid-request</h3><p>PHP is left with half-built data and keeps using it.</p></div>
+        <div class="box cve"><p class="id">CVE-2026-109619</p><h3>State survives a request</h3><p>A pointer to freed memory is used by the next request.</p></div>
+      </div>
+      <ul class="s36">
+        <li>Anyone who can send HTTP requests to the site can trigger them.</li>
+        <li>The result is command execution as the web server user.</li>
+        <li>Both rated <strong>9.2</strong>.</li>
+      </ul>
+      <aside class="notes">The bug is in the engine under the website, so the website's own code does not matter much.</aside>
+    </section>
+
+    <section class="part">
+      <p class="n">02</p>
+      <h2>History</h2>
+    </section>
+
+    <!-- 3 -->
+    <section>
+      <p class="kicker">History</p>
+      <h2>Known since 2004</h2>
+      <div class="tl">
+        <div class="pt"><p class="yr">2004</p><p>Stefan Esser publishes a <code>memory_limit</code> vulnerability.</p></div>
+        <div class="pt"><p class="yr">2019–2020</p><p>Bug #78876: out of memory in upload parsing. Handled as denial of service.</p><p class="q">“Allocation failure strictly speaking is not a crash.”</p></div>
+        <div class="pt"><p class="yr">2024</p><p>Seen again while fixing an audit finding.</p><p class="q">“theorized, but no concrete vectors were found”</p></div>
+        <div class="pt end"><p class="yr">2026</p><p>php2shell: a working exploit, three times.</p></div>
+      </div>
+      <div class="split l" style="margin-top:40px">
+        <div>
+          <div class="quote y" style="font-size:36px">“the delay was a structural failure, caused by both the security team's decision process and its lack of resources”<span class="by">The PHP Foundation, 21 October 2026</span></div>
+          <p class="aside">By 2026 the bug was old enough to vote.</p>
+        </div>
+        <div><div class="shot"><img src="assets/screenshots/web/php-foundation-post.png" style="height:330px" alt="PHP Foundation post"></div></div>
+      </div>
+      <aside class="notes">Nobody rejected a report. Each time the weakness was seen, nobody had a working attack, so other work went first. The PHP Foundation later called the delay a structural failure of process and resources.</aside>
+    </section>
+
+    <!-- 4 -->
+    <section>
+      <p class="kicker">History</p>
+      <h2>Found 3 times independently</h2>
+      <div class="split l">
+        <div>
+          <div class="rows">
+            <div class="who">Calif<br><span class="s24 muted" style="font-weight:400">Ryan Austin</span></div><div class="ev"><span class="pill"><b>30 Jul</b>audit starts</span><span class="pill"><b>11 Aug</b>reported</span><span class="pill"><b>15 Aug</b>exploit confirmed</span></div>
+            <div class="who">Wiz</div><div class="ev"><span class="pill"><b>24 Aug</b>reported</span></div>
+            <div class="who">OpenAI</div><div class="ev"><span class="pill"><b>Sep</b>further cases</span></div>
+            <div class="who">PHP</div><div class="ev"><span class="pill end"><b>21 Oct</b>fix released</span></div>
+          </div>
+        </div>
+        <div>
+          <div class="shot" style="margin-bottom:22px"><img src="assets/screenshots/web/calif-writeup.png" style="height:330px" alt="Calif write-up"></div>
+          <div class="shot"><img src="assets/screenshots/web/wiz-blog.png" style="height:330px" alt="Wiz blog post"></div>
+        </div>
+      </div>
+      <aside class="notes">Calif started from the 2004 idea: force an out-of-memory error at a chosen moment, then look for places where PHP is caught half-way. Wiz used several models and its own tooling.</aside>
+    </section>
+
+    <!-- 5 -->
+    <section>
+      <p class="kicker">History</p>
+      <h2>The first fix was incomplete</h2>
+      <div class="split">
+        <div>
+          <ul>
+            <li><strong>19 November:</strong> a second security release, 8.2.36, 8.3.37, 8.4.28 and 8.5.13.</li>
+            <li>More cases of the same kind, in other parts of the engine.</li>
+          </ul>
+          <div class="quote y">“This is an incomplete fix for CVE-2026-109619.”<span class="by">PHP security advisory GHSA-g3vh-838c-65v7</span></div>
+        </div>
+        <div><div class="shot"><img src="assets/screenshots/web/advisory-incomplete-fix.png" style="height:470px" alt="PHP advisory"></div></div>
+      </div>
+      <aside class="notes">Seventeen advisories that day, seven of them critical. Several are the same pattern in a different place.</aside>
+    </section>
+
+    <section class="part">
+      <p class="n">03</p>
+      <h2>Why it is possible</h2>
+    </section>
+
+    <!-- 6 -->
+    <section>
+      <p class="kicker">Why it is possible</p>
+      <h2>PHP is a C program</h2>
+      <div class="split">
+        <ul>
+          <li>The interpreter is written in C. Memory is allocated and freed manually.</li>
+          <li>A pointer can outlive the memory it points to.</li>
+          <li>Using it afterwards is a <strong>use-after-free</strong>.</li>
+        </ul>
+        <div>
+          <div class="layer"><p class="lab">what you write: PHP</p><code>$name = $_POST['name'];</code></div>
+          <div class="layer c"><p class="lab">what runs: C</p>
+<pre class="code" style="margin:6px 0 0;border:0;padding:0;background:none">char *p = emalloc(64);
+efree(p);
+<span class="bad">p[0] = 'x';</span>   <span class="c">// still compiles</span></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7 -->
+    <section>
+      <p class="kicker">Why it is possible</p>
+      <h2>One process, many requests</h2>
+      <div class="split">
+        <ul>
+          <li>A PHP worker process handles requests one after another.</li>
+          <li>Each request gets its own memory, released when the request ends.</li>
+          <li>Some variables belong to the worker and stay.</li>
+        </ul>
+        <svg viewBox="0 0 760 600" width="100%">
+          <defs><marker id="ah-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#FF5C7A"/></marker></defs>
+          <rect x="6" y="6" width="748" height="588" rx="24" fill="#111815" stroke="#22302A" stroke-width="3"/>
+          <text x="34" y="52" font-size="26" fill="#8AA197" class="mono" style="fill:#8AA197">PHP worker process</text>
+          <rect x="34" y="96" width="270" height="230" rx="16" fill="#0F2A1A" stroke="#2BB673" stroke-width="3"/>
+          <text x="54" y="140" font-size="27" style="fill:#3DF07A">Worker variables</text>
+          <text x="54" y="176" font-size="22" style="fill:#8AA197">stay for thousands</text>
+          <text x="54" y="204" font-size="22" style="fill:#8AA197">of requests</text>
+          <rect x="54" y="238" width="230" height="58" rx="10" fill="#111815" stroke="#3DF07A" stroke-width="2"/>
+          <text x="72" y="276" font-size="24" class="mono">session → ●</text>
+          <rect x="430" y="96" width="296" height="120" rx="16" fill="#2B1218" stroke="#FF5C7A" stroke-width="3" stroke-dasharray="10 8"/>
+          <text x="452" y="146" font-size="26" style="fill:#FF5C7A">Request 1 memory</text>
+          <text x="452" y="182" font-size="22" style="fill:#FF5C7A">freed</text>
+          <rect x="430" y="246" width="296" height="120" rx="16" fill="#111815" stroke="#5CC8FF" stroke-width="3"/>
+          <text x="452" y="296" font-size="26" style="fill:#5CC8FF">Request 2 memory</text>
+          <text x="452" y="332" font-size="22" style="fill:#8AA197">in use now</text>
+          <rect x="430" y="396" width="296" height="120" rx="16" fill="#111815" stroke="#22302A" stroke-width="3"/>
+          <text x="452" y="446" font-size="26" style="fill:#8AA197">Request 3 memory</text>
+          <text x="452" y="482" font-size="22" style="fill:#8AA197">not yet</text>
+          <path d="M284 267 C 350 267, 360 160, 424 158" fill="none" stroke="#FF5C7A" stroke-width="4" marker-end="url(#ah-r)"/>
+          <text x="300" y="398" font-size="23" style="fill:#FF5C7A">still points</text>
+          <text x="300" y="426" font-size="23" style="fill:#FF5C7A">at request 1</text>
+        </svg>
+      </div>
+    </section>
+
+    <section class="part">
+      <p class="n">04</p>
+      <h2>Technical breakdown</h2>
+    </section>
+
+    <!-- 9 -->
+    <section>
+      <p class="kicker">Technical breakdown</p>
+      <h2>The life of one request</h2>
+      <div class="life">
+        <div class="st">Request start-up</div>
+        <div class="st hot">Input parsing<small>forms, uploads, cookies</small></div>
+        <div class="st">RINIT<small>extensions start</small></div>
+        <div class="st">Application code<small>the website</small></div>
+        <div class="st">Request shutdown<small>RSHUTDOWN: extensions stop</small></div>
+        <div class="st free">Memory freed<small>next request</small></div>
+      </div>
+      <div class="marks"><div></div><div class="m">CVE-2026-109618 acts here</div><div></div><div></div><div></div><div class="m c">CVE-2026-109619 acts across this line</div></div>
+      <ul class="s36">
+        <li>Input parsing runs <strong>before any application code</strong>.</li>
+        <li>Extensions reset their state at RINIT, which is after the input has been read.</li>
+      </ul>
+    </section>
+
+    <section class="scene" data-base="1" data-play="1" data-background-iframe="src/animation.html?embed=1" data-preload>
+      <span class="fragment"></span><span class="fragment"></span>
+      <aside class="notes">Live: the lifecycle plays when the slide opens. Two more clicks. Input is read before RINIT resets anything.</aside>
+    </section>
+
+    <!-- 10 -->
+    <section>
+      <p class="kicker">Technical breakdown</p>
+      <h2>CVE-2026-109618</h2>
+      <div class="split">
+        <div>
+<pre class="code" style="font-size:28px"><span class="c">// Zend/zend_hash.c: add an entry to an array</span>
+idx = ht->nNumUsed<span class="num">++</span>;         <span class="c">// counter goes up</span>
+ht->nNumOfElements<span class="num">++</span>;
+p = ht->arData + idx;
+<span class="bad">p->key = zend_string_init(…);</span> <span class="c">// out of memory</span>
+p->h = h;                     <span class="c">// never runs</span>
+ZVAL_COPY_VALUE(&amp;p->val, …);  <span class="c">// never runs</span></pre>
+          <p class="s28 muted">This runs while PHP stores the uploaded form fields, before any application code.</p>
+        </div>
+        <ul class="s36">
+          <li>The array now counts one more entry. Its key and value were never written.</li>
+          <li>They hold whatever bytes were in that memory before.</li>
+          <li>At the end of the request PHP destroys the array: for every counted entry it frees the key and the value.</li>
+          <li class="red">For the last entry it frees a pointer nobody set.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 11 -->
+    <section>
+      <p class="kicker">Technical breakdown</p>
+      <h2>CVE-2026-109619</h2>
+      <svg viewBox="0 0 1500 440" width="100%" style="margin-bottom:18px">
+        <defs>
+          <marker id="ah-r2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#FF5C7A"/></marker>
+          <marker id="ah-c2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5CC8FF"/></marker>
+        </defs>
+        <rect x="20" y="20" width="560" height="120" rx="16" fill="#111815" stroke="#22302A" stroke-width="3"/>
+        <text x="46" y="70" font-size="32">Request 1</text>
+        <text x="46" y="110" font-size="24" style="fill:#FF5C7A">ends early: fatal error, no cleanup</text>
+        <rect x="920" y="20" width="560" height="120" rx="16" fill="#111815" stroke="#5CC8FF" stroke-width="3"/>
+        <text x="946" y="70" font-size="32" style="fill:#5CC8FF">Request 2</text>
+        <text x="946" y="110" font-size="24" style="fill:#8AA197">same worker, a moment later</text>
+        <line x1="750" y1="10" x2="750" y2="200" stroke="#22302A" stroke-width="3" stroke-dasharray="8 8"/>
+        <text x="662" y="232" font-size="22" style="fill:#8AA197">request boundary</text>
+        <rect x="90" y="190" width="380" height="84" rx="14" fill="#2B1218" stroke="#FF5C7A" stroke-width="3" stroke-dasharray="10 8"/>
+        <text x="114" y="242" font-size="26" style="fill:#FF5C7A">request 1 memory: freed</text>
+        <rect x="560" y="320" width="380" height="100" rx="16" fill="#0F2A1A" stroke="#2BB673" stroke-width="3"/>
+        <text x="586" y="364" font-size="27" style="fill:#3DF07A">worker variable</text>
+        <text x="586" y="398" font-size="22" style="fill:#8AA197">never reset</text>
+        <path d="M560 370 C 430 370, 280 372, 280 286" fill="none" stroke="#FF5C7A" stroke-width="4" marker-end="url(#ah-r2)"/>
+        <text x="330" y="412" font-size="24" style="fill:#FF5C7A">stale pointer</text>
+        <path d="M1200 140 C 1200 300, 1060 366, 948 368" fill="none" stroke="#5CC8FF" stroke-width="4" marker-end="url(#ah-c2)"/>
+        <text x="1150" y="300" font-size="24" style="fill:#5CC8FF">reads it and trusts it</text>
+      </svg>
+      <ul class="s36">
+        <li>A request ends early while a worker variable still points into its memory.</li>
+        <li>The memory is freed. The next request on the same worker uses the pointer.</li>
+      </ul>
+    </section>
+
+    <section class="scene" data-base="4" data-play="1" data-beats="5,7,8,9" data-background-iframe="src/animation.html?embed=1" data-preload>
+      <span class="fragment"></span><span class="fragment"></span><span class="fragment"></span><span class="fragment"></span>
+      <aside class="notes">Live: the attacker's earlier requests create the session files (plays when the slide opens). Then four clicks: session names, work area, out of memory, memory freed with the globals left behind.</aside>
+    </section>
+
+    <!-- 12 -->
+    <section>
+      <p class="kicker">Technical breakdown</p>
+      <h2>From memory corruption to code execution</h2>
+      <div class="steps">
+        <div class="step"><p class="n">1</p><h3>Place the data</h3><p>Size the fields of the next request so that its bytes land in the freed block.</p></div>
+        <div class="step"><p class="n">2</p><h3>Find the addresses</h3><p>The memory layout is randomized on every start (ASLR). The attacker has to read it out.</p></div>
+        <div class="step"><p class="n">3</p><h3>Redirect</h3><p>Make PHP write a file or call a function of the attacker's choice.</p></div>
+      </div>
+      <p class="s32 muted" style="margin-top:34px">The only tools are ordinary HTTP requests: body size, number of fields, cookies.</p>
+    </section>
+
+    <!-- 13 -->
+    <section>
+      <p class="kicker">Technical breakdown</p>
+      <h2>Getting addresses over HTTP</h2>
+      <div class="split">
+        <ul class="s36">
+          <li>PHP shuffles its memory layout on every start. To aim the write, the attacker has to learn an address.</li>
+          <li>The attacker makes PHP mistake a memory address for the length of a string.</li>
+          <li>PHP tries to allocate that many bytes, fails, and prints the number in its error message. <strong>The number is the address.</strong></li>
+          <li>On Apache the leaked bytes come back in the session cookie instead.</li>
+        </ul>
+        <div>
+          <div class="layer"><p class="lab">1 · an address inside PHP's memory</p><code>0x7f3a12a00000</code></div>
+          <div class="layer"><p class="lab">2 · PHP reads it as the length of a string</p><code>139887397306368</code> <span class="s28 muted">bytes</span></div>
+          <div class="layer c"><p class="lab">3 · far too big, so PHP reports the number</p><span class="s32">next: what the server answers</span></div>
+          <p class="aside">The error message is being helpful. That is the problem.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="scene" data-base="10" data-play="1" data-background-iframe="src/animation.html?embed=1" data-preload>
+      <span class="fragment"></span><span class="fragment"></span><span class="fragment"></span><span class="fragment"></span><span class="fragment"></span><span class="fragment"></span>
+      <aside class="notes">Live: the address leak plays when the slide opens. Then six clicks: request 2 lands a field on the old spot, PHP trusts its global, writes into its own setting, the code runs, the fix.</aside>
+    </section>
+
+    <section class="part">
+      <p class="n">05</p>
+      <h2>SAPIs and the fix</h2>
+    </section>
+
+    <!-- 14 -->
+    <section>
+      <p class="kicker">SAPIs and the fix</p>
+      <h2>Three ways to run PHP</h2>
+      <p class="s32 muted">A SAPI is the way PHP is attached to a web server.</p>
+      <table class="sapi">
+        <tr><th></th><th>Built-in server</th><th>Apache mod_php</th><th>php-fpm</th></tr>
+        <tr><td>Request start-up fails</td><td class="yes">shutdown runs anyway</td><td class="yes">shutdown runs anyway</td><td class="no">worker is terminated</td></tr>
+        <tr><td>First bug reachable directly</td><td class="yes">yes</td><td class="yes">yes</td><td class="no">no</td></tr>
+        <tr><td>According to PHP</td><td>development only, outside security scope</td><td>full code execution validated with default settings</td><td>next slide</td></tr>
+      </table>
+      <aside class="notes">The public exploits target the first two. php-fpm behind nginx is the common production setup, and it is the hard one.</aside>
+    </section>
+
+    <section>
+      <p class="kicker">SAPIs and the fix</p>
+      <h2>Apache mod_php: our labs</h2>
+      <table class="sapi" style="margin-bottom:34px">
+        <tr><th>Lab</th><th>Setup</th><th>Result</th></tr>
+        <tr><td class="mono">apache-stock</td><td>official <code>php:8.4.26-apache</code> image, production <code>php.ini</code>, one worker</td><td>memory disclosure, then command execution</td></tr>
+        <tr><td class="mono">apache-pool</td><td>prefork with ten workers</td><td>the same, without pinning a worker</td></tr>
+      </table>
+      <ul class="s36">
+        <li>The session cookie comes back with leaked memory in it: heap and library addresses.</li>
+        <li>Apache's workers are copies of one parent. An address leaked from one fits the others.</li>
+      </ul>
+      <p class="s36 green mono" style="margin-top:24px">$ id → uid=33(www-data)</p>
+    </section>
+
+    <!-- 15 -->
+    <section>
+      <p class="kicker">SAPIs and the fix</p>
+      <h2>php-fpm in PHP's advisory</h2>
+      <div class="quote"><span class="mono cyan s28">CVE-2026-109618</span><br>“Source analysis therefore supports FPM as susceptible, though <strong>no complete FPM exploit has been demonstrated</strong> for this SAPI.”</div>
+      <div class="quote c"><span class="mono cyan s28">CVE-2026-109619</span><br>“It works with a normal dynamic FPM pool, although <strong>it depends on a suitable application operation</strong>.”</div>
+      <p class="src">github.com/php/php-src/security/advisories · GHSA-w8hw-w9fx-j79w · GHSA-6wmf-4rv5-p3rp</p>
+      <aside class="notes">This is where our work started: how little does the application have to do?</aside>
+    </section>
+
+    <!-- 16 -->
+    <section>
+      <p class="kicker">SAPIs and the fix</p>
+      <h2>php-fpm: two requests</h2>
+      <div class="split">
+        <div>
+          <div class="quote" style="border-left-color:var(--red);font-size:35px"><strong class="red">Request A</strong><br>Carries an oversized session record. PHP runs out of memory while decoding it. The request dies, <strong>the worker survives</strong>, and a worker variable keeps pointing at freed memory.</div>
+          <div class="quote" style="font-size:35px"><strong class="green">Request B</strong><br>Reaches the same worker. Its fields fill the freed memory. PHP trusts the old pointer and writes where the sender chose.</div>
+        </div>
+        <div>
+          <div class="rot">
+            <div></div><div class="h">request A</div><div class="h">filler</div><div class="h">filler</div><div class="h">request B</div>
+            <div class="w">worker 1</div><div class="cell"></div><div class="cell f">filler</div><div class="cell"></div><div class="cell"></div>
+            <div class="w">worker 2</div><div class="cell a">out of memory, survives</div><div class="cell"></div><div class="cell"></div><div class="cell b">uses the stale pointer</div>
+            <div class="w">worker 3</div><div class="cell"></div><div class="cell"></div><div class="cell f">filler</div><div class="cell"></div>
+          </div>
+          <p class="s28 muted" style="margin-top:22px">php-fpm wakes its workers in a fixed order. With three workers, every third request reaches the same one.</p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <p class="kicker">SAPIs and the fix</p>
+      <h2>Our two php-fpm chains</h2>
+      <div class="cols">
+        <div class="box" style="border-color:var(--cyan)">
+          <h3 class="cyan" style="margin-bottom:14px">1 · File write</h3>
+          <ul class="s36">
+            <li>The write changes where PHP stores a session file.</li>
+            <li>A PHP file lands in a web directory. One more GET runs it.</li>
+            <li class="muted">Needs a web directory PHP can write.</li>
+          </ul>
+        </div>
+        <div class="box" style="border-color:var(--yellow)">
+          <h3 class="yellow" style="margin-bottom:14px">2 · Setting overwrite</h3>
+          <ul class="s36">
+            <li>The write sets <code>auto_append_file</code> inside the worker.</li>
+            <li>PHP then includes the session file it wrote itself.</li>
+            <li class="muted">Needs error display on, for the address leak. No web directory.</li>
+          </ul>
+        </div>
+      </div>
+      <p class="s36 green mono" style="margin-top:34px">$ id → uid=33(www-data)</p>
+    </section>
+
+    <!-- 17 -->
+    <section>
+      <p class="kicker">SAPIs and the fix</p>
+      <h2>php-fpm: what it needs</h2>
+      <ul class="check s36">
+        <li>We know exactly which PHP build the server runs.</li>
+        <li>A page that calls <code>session_start()</code> and stores a request value in the session.</li>
+        <li>A second session page that holds two integer values.</li>
+        <li>A directory under the web root that PHP can write and that runs <code>.php</code>.</li>
+        <li>Requests reach the same worker. Measured with no other traffic.</li>
+        <li class="note">Variants that need less from the application ran with lab settings.</li>
+      </ul>
+      <aside class="notes">Say this slide slowly. It is the honest part: what works, and under which conditions.</aside>
+    </section>
+
+    <!-- 18 -->
+    <section>
+      <p class="kicker">SAPIs and the fix</p>
+      <h2>The fix</h2>
+      <div class="cols ba">
+        <div class="box before"><h3>Before</h3><ul><li>Out of memory: jump out at once.</li><li>Cleanup is skipped.</li><li>Worker state is reset late, after input is read.</li></ul></div>
+        <div class="box after"><h3>After</h3><ul><li>Out of memory: the request stops at the next safe point.</li><li>A second, higher limit ends the process.</li><li>Worker state is reset before input is read.</li></ul></div>
+      </div>
+      <div class="quote" style="margin-top:28px;font-size:34px">“Updating to a PHP release containing the patch to this vulnerability is the <strong>only</strong> complete mitigation.”<span class="by">PHP security advisory GHSA-w8hw-w9fx-j79w</span></div>
+    </section>
+
+    <section class="part">
+      <p class="n">06</p>
+      <h2>Why it was not found earlier</h2>
+    </section>
+
+    <!-- 19 -->
+    <section>
+      <p class="kicker">Why it was not found earlier</p>
+      <h2>Tests and fuzzing</h2>
+      <div class="split">
+        <ul class="s36">
+          <li>Every test in PHP's suite runs in a new process. No test sends two requests to one worker.</li>
+          <li>No test combined a request body with a memory limit.</li>
+          <li>The fuzzers feed PHP code and data formats. None sends a form, an upload or a cookie.</li>
+          <li>The October fix added several hundred tests for out-of-memory handling.</li>
+        </ul>
+        <svg viewBox="0 0 760 520" width="100%">
+          <circle cx="270" cy="250" r="210" fill="#5CC8FF" fill-opacity="0.10" stroke="#5CC8FF" stroke-width="3"/>
+          <circle cx="490" cy="250" r="210" fill="#FFD84D" fill-opacity="0.10" stroke="#FFD84D" stroke-width="3"/>
+          <text x="90" y="230" font-size="60" class="mono" style="fill:#5CC8FF">104</text>
+          <text x="90" y="268" font-size="22" style="fill:#5CC8FF">tests send a</text>
+          <text x="90" y="296" font-size="22" style="fill:#5CC8FF">request body</text>
+          <text x="570" y="230" font-size="60" class="mono" style="fill:#FFD84D">79</text>
+          <text x="545" y="268" font-size="22" style="fill:#FFD84D">tests set a</text>
+          <text x="545" y="296" font-size="22" style="fill:#FFD84D">memory limit</text>
+          <text x="352" y="278" font-size="110" class="mono" style="fill:#FF5C7A">0</text>
+          <text x="262" y="505" font-size="22" style="fill:#8AA197">of 20,889 tests in PHP 8.4.26</text>
+        </svg>
+      </div>
+    </section>
+
+    <!-- 20 -->
+    <section>
+      <p class="kicker">Why it was not found earlier</p>
+      <h2>Maintainers on fuzzer-found bugs</h2>
+      <div class="quote y">“We have fixed many of these issues, and yet more and more pop up, especially as <strong>more people are fuzzing than ever</strong>.”<span class="by">@iluuu1994, PHP core developer</span></div>
+      <div class="quote">“This would be equivalent to <strong>giving up on considering PHP a memory safe language</strong>.”<span class="by">@arnaud-lb, PHP core developer, in reply</span></div>
+      <p class="src">php-src issue #20001 “Delaying destructors and GC”, September 2025</p>
+      <aside class="notes">This is a year before php2shell. The discussion is honest on both sides: every small fix costs speed and simplicity, and the reports keep coming.</aside>
+    </section>
+
+    <section class="part">
+      <p class="n">07</p>
+      <h2>The race to a public exploit</h2>
+    </section>
+
+    <!-- 21 -->
+    <section>
+      <p class="kicker">The race to a public exploit</p>
+      <h2>Public exploits</h2>
+      <div class="split">
+        <div>
+          <p class="big">1,500+</p>
+          <p class="biglab">repositories on GitHub, most from the first two days</p>
+          <ul class="s36" style="margin-top:30px">
+            <li><span class="yellow">Apache mod_php:</span> several working exploits, and a Metasploit module.</li>
+            <li><span class="cyan">php-fpm:</span> the public chains we surveyed all need help from the application.</li>
+          </ul>
+          <p class="aside">Most popular status: “works on my container”.</p>
+        </div>
+        <div>
+          <div class="shot" style="margin-bottom:22px"><img src="assets/screenshots/web/github-search.png" style="height:330px" alt="GitHub search"></div>
+          <div class="shot"><img src="assets/screenshots/web/metasploit-pr.png" style="height:330px" alt="Metasploit pull request"></div>
+        </div>
+      </div>
+      <aside class="notes">These are the authors' own claims from their READMEs. PHP's security team looked at the public code on release day and found none that worked.</aside>
+    </section>
+
+    <!-- 22 -->
+    <section>
+      <p class="kicker">The race to a public exploit</p>
+      <h2>“Steal My Bitcoin”</h2>
+      <div class="strip">
+        <div class="s"><p class="d">24 October</p><p>A Bitcoin reward on an unpatched server. How easy is it really?</p></div>
+        <div class="s"><p class="d">first day</p><p>Nobody gets in. The server, as configured, could not be exploited.</p></div>
+        <div class="s"><p class="d">25 October</p><p>Configuration corrected. Solved within hours.</p></div>
+      </div>
+      <div class="split">
+        <ul class="s36">
+          <li>The winning exploit: about twenty requests.</li>
+          <li>It is tied to one exact PHP build.</li>
+          <li class="yellow">Even the wallet key was wrong at first.</li>
+        </ul>
+        <div><div class="shot"><img src="assets/screenshots/web/stealmybitcoin.png" style="height:430px" alt="stealmybitcoin.com"></div></div>
+      </div>
+    </section>
+
+    <section class="part">
+      <p class="n">08</p>
+      <h2>The role of AI</h2>
+    </section>
+
+    <!-- 23 -->
+    <section>
+      <p class="kicker">The role of AI</p>
+      <h2>AI on both sides of the report form</h2>
+      <div class="quote y" style="font-size:64px;margin-top:50px;padding:44px 52px">“Such things will come up more and more with the raise of AI.”<span class="by" style="font-size:28px;margin-top:26px">@iluuu1994, PHP core developer · php-src pull request #22151, June 2026</span></div>
+    </section>
+
+    <!-- 24 -->
+    <section>
+      <p class="kicker">The role of AI</p>
+      <h2>How I worked with AI</h2>
+      <div class="split r">
+        <ul class="s36">
+          <li>One coordinating session.</li>
+          <li>Research agents for the exploit work.</li>
+          <li>Reader agents for source code.</li>
+          <li>Docker labs, a debugger, and a check script for every result.</li>
+        </ul>
+        <div><div class="shot"><img src="assets/screenshots/herdr.png" style="width:1000px" alt="herdr"></div></div>
+      </div>
+    </section>
+
+    <!-- 25 -->
+    <section>
+      <p class="kicker">The role of AI</p>
+      <h2>Every branch at once</h2>
+      <div class="split">
+        <div>
+          <ul>
+            <li>Each open question gets its own agent, its own lab and its own branch.</li>
+            <li>Agents try every variant of a request, a memory layout or a setting, each in a fresh container.</li>
+            <li>About <strong>3,500 runs</strong> and <strong>500 negative results</strong> are on record.</li>
+          </ul>
+          <p class="aside">Brute force, with notes.</p>
+        </div>
+        <div style="text-align:center">
+          <div class="shot"><img src="assets/screenshots/commits.png" style="height:780px" alt="git log">
+            <div class="blur" style="left:75.4%;top:38.6%;width:24.6%;height:3%"></div>
+            <div class="blur" style="left:7.2%;top:40.9%;width:3.6%;height:3%"></div>
+            <div class="blur" style="left:56.6%;top:40.9%;width:17.8%;height:3%"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 26 -->
+    <section>
+      <p class="kicker">The role of AI</p>
+      <h2>From notices to laws</h2>
+      <div class="pipe"><div class="p">noticed</div><div class="p">theorized</div><div class="p">verified</div><div class="p g">implemented</div></div>
+      <div class="exits"><div class="e r">refuted: kept, with the assumption it rests on</div><div class="e l">holds across runs: written down as a law</div></div>
+      <div class="split l">
+        <ul class="s32 tight">
+          <li>Every observation gets one of these labels.</li>
+          <li>A verified result becomes a reusable building block with its own check script.</li>
+          <li>Later agents read the laws before they start. <span class="muted">Example: php-fpm wakes its workers in a fixed order, so every n-th request reaches the same worker.</span></li>
+          <li>A refutation is tested again when its assumption changes.</li>
+        </ul>
+        <div><div class="shot"><img src="assets/screenshots/primitives.png" style="width:640px" alt="poc/primitives"></div></div>
+      </div>
+    </section>
+
+    <section>
+      <p class="kicker">The role of AI</p>
+      <h2>Tools the agents built</h2>
+      <div class="tiles" style="grid-template-columns:repeat(3,1fr)">
+        <div class="tile tool"><span class="n">triage database</span>Every finding, run, refutation and law in one place, searchable.</div>
+        <div class="tile tool"><span class="n">allocation tracer</span>Shows which allocation takes a freed slot, on a container left exactly as shipped.</div>
+        <div class="tile tool"><span class="n">out-of-memory injector</span>Makes memory run out at one chosen allocation.</div>
+        <div class="tile tool"><span class="n">stale-pointer detector</span>Finds worker variables that still point into freed request memory.</div>
+        <div class="tile tool"><span class="n">application corpus</span>Hundreds of real applications, parsed and searchable.</div>
+        <div class="tile tool"><span class="n">check scripts</span>One for every building block: vulnerable build against patched build.</div>
+      </div>
+    </section>
+
+    <section class="part">
+      <p class="n">09</p>
+      <h2>My journey</h2>
+    </section>
+
+    <!-- 27 -->
+    <section>
+      <p class="kicker">My journey</p>
+      <h2>22 October, 00:28 UTC</h2>
+      <blockquote>
+        Check latest php diff on 21 oct on 8.4, 8.3, and lets figure out a minimal exploit for those. Also google php2shell to see those 2 CVE's we are trying to replicate.
+        <footer>the first prompt, about ten hours after the fixed releases</footer>
+      </blockquote>
+      <ul class="s36">
+        <li>First reproducer: about ninety minutes later.</li>
+        <li>Working chain in the lab: about four hours after the prompt.</li>
+      </ul>
+    </section>
+
+    <!-- 28 -->
+    <section>
+      <p class="kicker">My journey</p>
+      <h2>In seven weeks</h2>
+      <div class="vtl">
+        <div class="d">22 Oct</div><div><span class="tag cli">built-in</span>Working chain in the lab.</div>
+        <div class="d">22 Oct, night</div><div><span class="tag fpm">php-fpm</span>First chain behind nginx.</div>
+        <div class="d">23 Oct</div><div><span class="tag ap">Apache</span>Memory disclosure, then code execution on the stock image, with a public technique.</div>
+        <div class="d">25 Oct</div><div><span class="tag fpm">php-fpm</span><span class="tag ap">Apache</span>Pure HTTP, nothing local.</div>
+        <div class="d">7 Nov</div><div><span class="tag fpm">php-fpm</span>No <code>unserialize()</code> needed.</div>
+        <div class="d">16 Nov</div><div><span class="tag pub">public</span>Lab published on GitHub.</div>
+        <div class="d">18 Nov</div><div><span class="tag fpm">php-fpm</span>Session-only chain. And a new question: one bug, or a family?</div>
+        <div class="d">22–30 Nov</div><div><span class="tag adv">reports</span>Six advisories filed with PHP.</div>
+      </div>
+    </section>
+
+    <section>
+      <p class="kicker">My journey</p>
+      <h2>In numbers</h2>
+      <div class="nums five">
+        <div class="num"><b>52</b>days</div>
+        <div class="num"><b>5,646</b>prompts</div>
+        <div class="num"><b>3,578</b>recorded lab runs</div>
+        <div class="num"><b>497</b>negative results</div>
+        <div class="num"><b>477</b>laws</div>
+      </div>
+      <p class="kicker" style="margin:34px 0 12px">findings</p>
+      <div class="nums five funnel">
+        <div class="num"><b>5,985</b>found by reading the source</div>
+        <div class="num"><b>1,727</b>checked</div>
+        <div class="num"><b>113</b>reproduced in a lab</div>
+        <div class="num"><b>9</b>developed to code execution</div>
+        <div class="num hot"><b>6</b>filed with PHP</div>
+      </div>
+    </section>
+
+    <!-- 29 -->
+    <section>
+      <p class="kicker">My journey</p>
+      <h2>Failures</h2>
+      <div class="cards">
+        <div class="card">We celebrated an Apache exploit that worked. The worker had simply frozen.</div>
+        <div class="card">Our “HTTP only” results had help: test files we had put on the server ourselves.</div>
+        <div class="card">A check script threw away the correct answer. We then explained the “problem” in two documents.</div>
+        <div class="card">We called a step impossible. The solution was already in our own notes.</div>
+      </div>
+      <p class="aside" style="font-size:32px;margin-top:34px">AI sounds exactly as sure when it is wrong.</p>
+    </section>
+
+    <!-- 30 -->
+    <section>
+      <p class="kicker">My journey</p>
+      <h2>Published on GitHub</h2>
+      <div class="split r">
+        <div>
+          <ul class="s36">
+            <li>Public since 16 November, MIT licence.</li>
+            <li>Labs, chains and reusable building blocks.</li>
+            <li>Exploit modules run in dry-run mode unless told otherwise.</li>
+          </ul>
+          <p class="mono cyan s32" style="margin-top:30px">github.com/roubenz/php2shell</p>
+        </div>
+        <div><div class="shot"><img src="assets/screenshots/published-lab.png" style="width:1000px" alt="roubenz/php2shell"></div></div>
+      </div>
+    </section>
+
+    <section class="part">
+      <p class="n">10</p>
+      <h2>From minimal PoC to other vulnerabilities</h2>
+    </section>
+
+    <!-- 31 -->
+    <section>
+      <p class="kicker">From minimal PoC to other vulnerabilities</p>
+      <h2>AI generalises: from one bug to a class</h2>
+      <div class="tree" style="margin-bottom:30px">
+        <div class="root">One request leaves a pointer to its memory in a worker variable. A later request uses it.</div>
+        <div class="stem"></div>
+        <div class="kids"><div class="kid">session and error state</div><div class="kid">extension globals</div><div class="kid">late shutdown</div><div class="kid">persistent handles</div></div>
+      </div>
+      <ul class="s36">
+        <li>From one bug, AI states the class, searches the whole codebase for other members and groups them into families.</li>
+        <li>18 November: two unfixed members of the family, within hours.</li>
+        <li>Each candidate is reproduced in a lab before it counts.</li>
+      </ul>
+    </section>
+
+    <!-- 32 -->
+    <section>
+      <p class="kicker">From minimal PoC to other vulnerabilities</p>
+      <h2>Classes and families found</h2>
+      <div class="tiles">
+        <div class="tile root"><span class="n">01</span>Stale worker state after an interrupted request</div>
+        <div class="tile"><span class="n">02</span>Use-after-free during late request shutdown</div>
+        <div class="tile"><span class="n">03</span>Errors that unwind through third-party library code</div>
+        <div class="tile"><span class="n">04</span>Persistent connections and handles shared across requests</div>
+        <div class="tile"><span class="n">05</span>Shared memory written by a worker and trusted by the parent process</div>
+        <div class="tile"><span class="n">06</span>Fixes present in a bundled library upstream, missing from PHP's copy</div>
+        <div class="tile"><span class="n">07</span>Buffer sizes calculated differently from what is written</div>
+        <div class="tile" style="border-style:dashed;color:var(--muted)"><span class="n" style="color:var(--muted)">08</span>…</div>
+      </div>
+    </section>
+
+    <!-- 33 -->
+    <section>
+      <p class="kicker">From minimal PoC to other vulnerabilities</p>
+      <h2>Bug and application pairs</h2>
+      <div class="pair">
+        <div class="node b">an engine bug</div>
+        <div class="arr"><span>→ which applications meet its conditions?</span><span>← which bugs does this application reach?</span></div>
+        <div class="node a">an application</div>
+      </div>
+      <div class="target">a chain for this exact target: PHP build · configuration · application code</div>
+      <ul class="s36">
+        <li>An engine bug is reachable only when an application calls the affected function in the right way.</li>
+        <li><strong>AI makes this search practical in both directions.</strong></li>
+        <li>For a chosen target, agents then build the chain for that exact case.</li>
+      </ul>
+      <aside class="notes">If asked: our complete chains run on lab applications. On unmodified shipped applications we have memory reads and crashes so far.</aside>
+    </section>
+
+    <section>
+      <p class="kicker">From minimal PoC to other vulnerabilities</p>
+      <h2>Tested on real applications</h2>
+      <div class="tiles" style="grid-template-columns:repeat(5,1fr)">
+        <div class="tile app">WordPress</div><div class="tile app">phpMyAdmin</div><div class="tile app">Nextcloud</div><div class="tile app">Roundcube</div><div class="tile app">Symfony</div>
+        <div class="tile app">Moodle</div><div class="tile app">CakePHP</div><div class="tile app">Drupal</div><div class="tile app">MediaWiki</div><div class="tile app" style="border-style:dashed;color:var(--muted)">hundreds more, by parsing their code</div>
+      </div>
+      <p class="s36" style="margin-top:34px">Run live in the lab, on the versions people install.</p>
+    </section>
+
+    <section>
+      <p class="kicker">From minimal PoC to other vulnerabilities</p>
+      <h2>From HTTP to root</h2>
+      <div class="chain3">
+        <div class="lk">HTTP request<small>anyone</small></div>
+        <div class="lk y">PHP worker<small>www-data</small></div>
+        <div class="lk r">master process<small>root</small></div>
+      </div>
+      <ul class="s36">
+        <li>Workers run as <code>www-data</code>. The php-fpm master and the Apache parent run as root.</li>
+        <li>They share memory with their workers.</li>
+        <li>In the lab a worker reached the master: code execution as root, 6 December.</li>
+      </ul>
+    </section>
+
+    <section class="part">
+      <p class="n">11</p>
+      <h2>Advisories and PHP's policy</h2>
+    </section>
+
+    <!-- 34 -->
+    <section>
+      <p class="kicker">Advisories and PHP's policy</p>
+      <h2>What PHP counts as a security issue</h2>
+      <div class="split">
+        <div class="doc">
+          <p class="fn">php-src / SECURITY.md</p>
+          <h4>Not considered security issues</h4>
+          <ul>
+            <li>Crafted code: error handlers, destructors, <code>__toString()</code></li>
+            <li>Malicious <code>unserialize()</code> inputs</li>
+            <li>Legacy or insecure settings</li>
+            <li>Settings not recommended for production</li>
+            <li>The built-in web server · FFI</li>
+          </ul>
+        </div>
+        <div>
+          <div class="quote" style="font-size:35px">“I'm not against fixing real issues that are reported by real people, just the ones that are <strong>unlikely to occur in real code</strong>.”<span class="by">@iluuu1994, issue #20001</span></div>
+          <div class="quote c" style="font-size:35px">“…rather than patch everything as that's just <strong>whack-a-mole</strong>.”<span class="by">@ndossche, pull request #24764</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 35 -->
+    <section>
+      <p class="kicker">Advisories and PHP's policy</p>
+      <h2>Filed advisories</h2>
+      <div class="split l">
+        <div>
+          <div class="shot"><img src="assets/screenshots/advisories.png" style="width:1040px" alt="php-src security advisories">
+            <div class="blur" style="left:7.4%;top:33.9%;width:74%;height:4.8%"></div>
+            <div class="blur" style="left:7.4%;top:42.8%;width:74%;height:4.8%"></div>
+            <div class="blur" style="left:7.4%;top:51.8%;width:74%;height:4.8%"></div>
+            <div class="blur" style="left:7.4%;top:60.7%;width:74%;height:4.8%"></div>
+            <div class="blur" style="left:7.4%;top:69.6%;width:74%;height:4.8%"></div>
+            <div class="blur" style="left:7.4%;top:78.5%;width:74%;height:4.8%"></div>
+          </div>
+        </div>
+        <div>
+          <p style="margin:0"><span class="score red">9.2</span><span class="score red">9.2</span><span class="score red">9.2</span><span class="score red">9.2</span><span class="score yellow">8.2</span><span class="score muted">6.0</span></p>
+          <p class="s28 muted" style="margin:0 0 26px">our scores: four Critical, one High, one Medium</p>
+        <ul class="s36">
+          <li>Six reports, filed between 22 and 30 November.</li>
+          <li>All in triage.</li>
+          <li>PHP rated its own November follow-ups Critical without demonstrated code execution.</li>
+        </ul>
+        </div>
+      </div>
+      <aside class="notes">Titles are blurred because the issues are not fixed yet.</aside>
+    </section>
+
+    <section class="part">
+      <p class="n">12</p>
+      <h2>Conclusions</h2>
+    </section>
+
+    <section>
+      <p class="kicker">Conclusions</p>
+      <h2>Results</h2>
+      <div class="nums">
+        <div class="num"><b>960</b>commits</div>
+        <div class="num"><b>5,985</b>candidate findings, 1,727 reviewed</div>
+        <div class="num"><b>340</b>primitives</div>
+        <div class="num"><b>55</b>chains</div>
+        <div class="num"><b>28</b>bug reproducers</div>
+        <div class="num"><b>338</b>check scripts</div>
+        <div class="num"><b>88</b>labs</div>
+        <div class="num"><b class="red" style="color:var(--red)">6</b>advisories filed with PHP</div>
+      </div>
+    </section>
+
+    <!-- 36 -->
+    <section>
+      <p class="kicker">Conclusions</p>
+      <h2>Conclusions</h2>
+      <ol class="final">
+        <li>AI makes it practical to pair a bug with an application and to build a chain for one specific target.</li>
+        <li>More bugs are to come.</li>
+        <li>All software will be hacked before it gets better.</li>
+      </ol>
+    </section>
+
+    <!-- 37 -->
+    <section class="cover">
+      <h1>Thank you</h1>
+      <p class="sub">Questions? Patch first, then ask.</p>
+      <p class="who">Ruben Zakaryan · github.com/roubenz/php2shell</p>
+      <img class="logo" src="assets/armsec/armsec-logo.png" alt="ARMSec foundation">
+    </section>
+
+  </div>
+  <div class="deck-footer"><img src="assets/armsec/armsec-logo.png" alt=""><span>ARMSec 2026 · PHP2Shell and not only</span></div>
+</div>
+
+<script src="vendor/reveal/reveal.js"></script>
+<script src="vendor/reveal/notes.js"></script>
+<script>
+Reveal.initialize({
+  width: 1920, height: 1080, margin: 0,
+  hash: true, controls: false, progress: true, slideNumber: 'c/t',
+  center: false, transition: 'fade', transitionSpeed: 'fast',
+  plugins: [RevealNotes],
+});
+// No footer on full-bleed slides.
+const bare = slide => document.body.classList.toggle('bare', slide.matches('.cover, .part, .scene, .video'));
+
+// Live scenes: each scene slide starts at beat data-base; every click plays the next beat.
+const frameOf = slide => { const bg = Reveal.getSlideBackground(slide); return bg && bg.querySelector('iframe'); };
+function sync(slide, jump) {
+  const f = frameOf(slide);
+  if (!f || !f.contentWindow) return;
+  const base = +slide.dataset.base || 0;
+  const shown = slide.querySelectorAll('.fragment.visible').length;
+  const list = slide.dataset.beats ? slide.dataset.beats.split(',').map(Number) : null;
+  const beat = shown === 0 ? base : (list ? list[shown - 1] : base + shown);
+  f.contentWindow.postMessage({ beat, jump: !!jump }, '*');
+}
+Reveal.on('fragmentshown', () => { const sl = Reveal.getCurrentSlide(); if (sl.matches('.scene')) sync(sl, false); });
+Reveal.on('fragmenthidden', () => { const sl = Reveal.getCurrentSlide(); if (sl.matches('.scene')) sync(sl, true); });
+function entered(slide) {
+  bare(slide);
+  if (!slide.matches('.scene')) return;
+  // data-play: the first beat plays when the slide opens; otherwise show the held frame.
+  const play = slide.dataset.play && slide.querySelectorAll('.fragment.visible').length === 0;
+  const go = () => sync(slide, !play);
+  const f = frameOf(slide);
+  if (f) f.addEventListener('load', go, { once: true });
+  go();
+  if (!play) setTimeout(go, 400);
+}
+Reveal.on('ready', e => entered(e.currentSlide));
+Reveal.on('slidechanged', e => entered(e.currentSlide));
+</script>
+</body>
+</html>

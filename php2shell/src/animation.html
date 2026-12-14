@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PHP2Shell: how the exploitation works</title>
+<style>
+  html, body { margin: 0; background: #0B0F0D; overflow: hidden; }
+  svg { display: block; width: 100vw; height: 100vh; }
+  @font-face { font-family: "Ubuntu Sans"; src: url("../fonts/UbuntuSans.ttf") format("truetype"); font-weight: 100 800; }
+  @font-face { font-family: "Ubuntu Sans Mono"; src: url("../fonts/UbuntuSansMono.ttf") format("truetype"); font-weight: 400 700; }
+  text { font-family: "Ubuntu Sans", "Ubuntu", "Open Sans", "DejaVu Sans", Arial, sans-serif; }
+  .m { font-family: "Ubuntu Sans Mono", "Ubuntu Mono", "DejaVu Sans Mono", monospace; }
+</style>
+</head>
+<body>
+<svg id="s" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg"></svg>
+<script>
+// Time-driven scene: every element is a pure function of t (seconds), so any
+// frame can be rendered on its own. Open the file to play it live
+// (space = pause, left/right = previous/next beat); render.mjs drives setTime().
+//
+// Structure: PHP's request lifecycle (input parsing, RINIT, script, RSHUTDOWN,
+// memory reset) for two requests; then a zoom into the request and the worker,
+// with the lifecycle kept as a strip at the top; then back out for the fix.
+
+const C = {
+  bg: '#0B0F0D', panel: '#111815', line: '#22302A', past: '#33463D',
+  text: '#E6F0EA', muted: '#8AA197',
+  green: '#3DF07A', greenDim: '#2BB673', greenFill: '#0F2A1A', greenLabel: '#8FE3B0',
+  red: '#FF5C7A', redFill: '#2B1218', redText: '#FFC2CD',
+  cyan: '#5CC8FF', yellow: '#FFD84D', yellowFill: '#2A2610',
+  chip: '#161E1A', chipLine: '#2A3A32', used: '#1D2A23',
+};
+
+// Sample values, the same ones in every beat.
+const V = {
+  X: '0x7f3a12a6d000',        // the old work area, in request memory
+  base: 0x7f3a12a00000n,      // start of request memory (the leaked number)
+  T: '0x55d0c2e4a0a8',        // where the "also run this file" setting lives
+  file: '/tmp/sess_c0de',
+};
+
+// Captions: [start, end, line 1, line 2]. Starts double as arrow-key stops.
+const CAPS = [
+  [4.4, 10.5, 'This is what PHP does for every single request, always in this order.'],
+  [10.5, 17, 'Extensions reset their own state in RINIT.', 'But notice: by then, PHP has already read the input.'],
+  [17, 25, 'So when a request dies halfway, whatever it left behind', 'is still there when the next request’s input is read.'],
+  [26.6, 30, 'A request comes in. The page opens session A, and PHP starts decoding it.'],
+  [30, 34, 'To do that, PHP sets up a work area and stores its address in a global.'],
+  [34, 41, 'But this session is huge. PHP runs out of memory and drops the request.'],
+  [41, 48, 'The memory is freed. The globals are never cleared.'],
+  [48, 55, 'The attacker first needs to know one address.', 'PHP’s own error message hands it over.'],
+  [55, 63, 'Now comes the real request: a form with one field sized to land exactly on that old spot.'],
+  [63, 67, 'The upload field makes PHP decode a session straight away, before RINIT has run.'],
+  [67, 71, 'PHP looks at its globals and sees it already has a work area.', 'So it uses the attacker’s field as its own.'],
+  [71, 80, 'That field tells PHP where to put the next value: straight into PHP’s own settings.'],
+  [80, 88, 'The request finishes, PHP runs the file named there, and the attacker’s code executes.'],
+  [89.6, 97, 'The fix: PHP now resets these globals before it reads any input.', 'Patched in PHP 8.2.35, 8.3.36, 8.4.27 and 8.5.12.'],
+];
+const DURATION = 110;
+const UEND = 97;             // end of the story on the story clock
+const PREP = [26.5, 39.5];   // the preparation scene, in real time; the story clock waits
+const SHIFT = PREP[1] - PREP[0];
+const PREP_CAPS = [
+  [26.8, 33.2, 'Before the attack itself, the attacker sends a few ordinary requests.', 'PHP saves what each one carries into a session file.'],
+  [33.2, 39.5, 'The attacker chooses the session names.', 'One of those files now holds PHP code, stored as plain text.'],
+];
+// preparation requests: [arrival time, cookie, what it carries, monospace, y of its session entry]
+const PREP_REQ = [
+  [27.0, 'PHPSESSID=a41c…07', 'one huge value', 0, 700],
+  [31.2, 'PHPSESSID=b7e1…9c', '/tmp/sess_c0de', 1, 758],
+  [35.2, 'PHPSESSID=c0de', '<?php system("id"); ?>', 1, 816],
+];
+const PH = [
+  ['input parsing', 'reads the request'],
+  ['RINIT', 'extensions reset state'],
+  ['script', 'your PHP code runs'],
+  ['RSHUTDOWN', 'extensions clean up'],
+  ['memory reset', 'request memory freed'],
+];
+
+// ---------- helpers ----------
+const NS = 'http://www.w3.org/2000/svg';
+const svg = document.getElementById('s');
+function E(tag, a, p) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in a) { if (k === 'text') e.textContent = a[k]; else if (a[k] !== undefined) e.setAttribute(k, a[k]); }
+  (p || svg).appendChild(e);
+  return e;
+}
+const G = (p, a) => E('g', a || {}, p);
+const R = (p, x, y, w, h, fill, stroke, rx, sw) =>
+  E('rect', { x, y, width: w, height: h, rx: rx === undefined ? 14 : rx, fill, stroke: stroke || 'none', 'stroke-width': sw === undefined ? 2 : sw }, p);
+function T(p, x, y, str, size, fill, o) {
+  o = o || {};
+  return E('text', { x, y, 'font-size': size, fill, 'font-weight': o.w || 400, 'text-anchor': o.a || 'start',
+    'dominant-baseline': 'central', class: o.m ? 'm' : undefined, text: str }, p);
+}
+const P = (p, d, stroke, sw, dash) =>
+  E('path', { d, stroke, 'stroke-width': sw, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'stroke-dasharray': dash }, p);
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const ease = x => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const seg = (t, a, b) => ease(clamp((t - a) / (b - a)));
+const lerp = (a, b, k) => a + (b - a) * k;
+const win = (t, a, b, f = 0.5) => seg(t, a, a + f) * (1 - seg(t, b - f, b));
+const op = (e, v) => e.setAttribute('opacity', clamp(v).toFixed(3));
+const pulse = t => 0.65 + 0.35 * Math.sin(t * 5.5);
+const scaleAbout = (e, k, cx, cy) => e.setAttribute('transform', `translate(${cx} ${cy}) scale(${k.toFixed(4)}) translate(${-cx} ${-cy})`);
+
+R(svg, 0, 0, 1920, 1080, C.bg, 'none', 0);
+const stage = G(svg);
+
+// ---------- lifecycle, wide: two rows of phases and the notes that outlive them ----------
+const wide = G(stage);
+T(wide, 112, 150, 'What PHP does for every request', 34, C.muted);
+T(wide, 112, 214, 'Request 1', 34, C.text, { w: 600 });
+T(wide, 112, 534, 'Request 2', 34, C.text, { w: 600 });
+R(wide, 112, 404, 1696, 84, C.greenFill, C.green, 14);
+T(wide, 148, 446, 'Globals that stay in the worker', 28, C.greenLabel);
+const bandVal = T(wide, 1772, 446, 'decoding in progress: 0', 30, C.green, { a: 'end', m: 1, w: 600 });
+const bandRing = R(wide, 104, 396, 1712, 100, 'none', C.yellow, 18, 4);
+const lateTag = G(wide);
+R(lateTag, 456, 700, 664, 64, C.redFill, C.red, 12, 2);
+T(lateTag, 484, 732, 'the reset comes here: one step too late', 28, C.redText);
+const fixTag1 = G(wide);
+R(fixTag1, 800, 700, 664, 64, C.greenFill, C.green, 12, 2);
+T(fixTag1, 828, 732, 'out of memory now stops the request cleanly', 28, C.green);
+const fixTag2 = G(wide);
+R(fixTag2, 112, 700, 664, 64, C.greenFill, C.green, 12, 2);
+T(fixTag2, 140, 732, 'the globals are reset here, before any input', 28, C.green);
+
+// ---------- the ten phase boxes: a wide row per request, or a thin strip ----------
+const wideX = i => 112 + (i % 5) * 344, wideY = i => (i < 5 ? 240 : 560);
+const stripX = i => (i < 5 ? 112 : 976) + (i % 5) * 168;
+const boxes = [];
+for (let i = 0; i < 10; i++) {
+  const r = R(stage, wideX(i), wideY(i), 320, 124, C.chip, C.chipLine, 16);
+  const n = T(stage, wideX(i) + 160, wideY(i) + 46, PH[i % 5][0], 34, C.text, { a: 'middle', w: 600 });
+  const s = T(stage, wideX(i) + 160, wideY(i) + 90, PH[i % 5][1], 24, C.muted, { a: 'middle' });
+  boxes.push({ r, n, s });
+}
+const strip = G(stage);
+T(strip, 112, 26, 'Request 1', 22, C.muted);
+T(strip, 976, 26, 'Request 2', 22, C.muted);
+const phaseText = T(strip, 112, 98, '', 26, C.yellow, { w: 600 });
+
+// ---------- main scene, left: the request and the sessions on the server ----------
+const main = G(stage);
+R(main, 56, 136, 610, 470, C.panel, C.line, 20);
+T(main, 88, 184, 'Incoming request', 34, C.text, { w: 600 });
+const waiting = T(main, 361, 380, 'no request right now', 28, C.muted, { a: 'middle' });
+const clip = E('clipPath', { id: 'reqclip' }, E('defs', {}, svg));
+R(clip, 58, 138, 606, 466, '#fff', 'none', 18);
+const reqArea = G(main, { 'clip-path': 'url(#reqclip)' });
+const chipRow = (p, y, h, red) => R(p, 80, y, 562, h, red ? C.redFill : C.chip, red ? C.red : C.chipLine, 12, red ? 3 : 2);
+function kv(p, y, label, value) {
+  chipRow(p, y, 70);
+  T(p, 104, y + 35, label, 28, C.muted);
+  T(p, 618, y + 35, value, 27, C.text, { a: 'end', m: 1 });
+}
+const req1 = G(reqArea);
+T(req1, 634, 184, 'GET /index.php', 26, C.muted, { a: 'end', m: 1 });
+kv(req1, 218, 'Cookie', 'PHPSESSID=a41c…07');
+chipRow(req1, 300, 70); T(req1, 104, 335, 'The page calls session_start()', 28, C.text);
+const stamp = G(req1, { transform: 'rotate(-8 361 470)' });
+R(stamp, 226, 430, 270, 80, 'none', C.red, 12, 4);
+T(stamp, 361, 471, 'dropped', 44, C.red, { a: 'middle', w: 600 });
+const req2 = G(reqArea);
+T(req2, 634, 184, 'POST /index.php', 26, C.muted, { a: 'end', m: 1 });
+kv(req2, 218, 'Cookie', 'PHPSESSID=b7e1…9c');
+chipRow(req2, 300, 112, 1);
+T(req2, 104, 338, 'Form field f1', 32, C.redText, { w: 600 });
+T(req2, 618, 338, '8 KB', 26, C.redText, { a: 'end' });
+T(req2, 104, 382, 'carries', 26, C.redText);
+T(req2, 204, 382, V.T, 26, C.cyan, { m: 1 });
+chipRow(req2, 424, 70); T(req2, 104, 459, 'PHP_SESSION_UPLOAD_PROGRESS', 26, C.text, { m: 1 });
+const resp = G(req2);
+R(resp, 80, 506, 562, 70, C.redFill, C.red, 12, 3);
+T(resp, 104, 541, 'Response', 28, C.redText);
+T(resp, 618, 541, 'uid=33(www-data)', 27, C.redText, { a: 'end', m: 1, w: 600 });
+const ringUp = R(req2, 74, 418, 574, 82, 'none', C.yellow, 16, 4);
+const prepReqs = PREP_REQ.map(([, cookie, text, mono]) => {
+  const g = G(reqArea);
+  T(g, 634, 184, 'POST /index.php', 26, C.muted, { a: 'end', m: 1 });
+  kv(g, 218, 'Cookie', cookie);
+  chipRow(g, 300, 70, 1);
+  T(g, 104, 335, text, 28, C.redText, { m: mono, w: 600 });
+  return g;
+});
+
+R(main, 56, 630, 610, 258, C.panel, C.line, 20);
+T(main, 88, 672, 'Sessions on the server', 30, C.text, { w: 600 });
+function sessRow(y, name, value, nameMono, valueMono) {
+  const g = G(main);
+  R(g, 80, y, 562, 48, C.redFill, C.red, 10, 2);
+  T(g, 100, y + 24, name, 22, C.muted, { m: nameMono });
+  T(g, 622, y + 24, value, 22, C.redText, { a: 'end', m: valueMono });
+  return g;
+}
+const sA = sessRow(700, 'session A', 'one huge record');
+const sB = sessRow(758, 'session B holds', V.file, 0, 1);
+const sC = sessRow(816, V.file, '<?php system("id"); ?>', 1, 1);
+const ringA = R(main, 74, 694, 574, 60, 'none', C.yellow, 14, 4);
+const ringB = R(main, 74, 752, 574, 60, 'none', C.yellow, 14, 4);
+const ringC = R(main, 74, 810, 574, 60, 'none', C.yellow, 14, 4);
+
+const reqArrow = G(main);
+P(reqArrow, 'M674 372 L706 372', C.muted, 4);
+P(reqArrow, 'M696 360 L710 372 L696 384', C.muted, 4);
+
+// ---------- main scene, right: the worker ----------
+R(main, 722, 136, 1142, 752, C.panel, C.line, 20);
+T(main, 762, 184, 'PHP worker', 34, C.green, { w: 600 });
+T(main, 1000, 184, 'memory', 26, C.muted);
+R(main, 1104, 174, 290, 20, C.chip, C.chipLine, 10);
+const gaugeFill = R(main, 1106, 176, 20, 16, C.greenDim, 'none', 8);
+const limitText = T(main, 1824, 184, 'out of memory', 28, C.red, { a: 'end', w: 600 });
+
+T(main, 762, 232, 'Globals that stay in the worker', 26, C.muted);
+R(main, 762, 264, 508, 124, C.greenFill, C.greenDim, 14);
+T(main, 796, 304, 'decoding in progress', 27, C.greenLabel);
+const tLevel = T(main, 796, 352, '0', 42, C.green, { m: 1, w: 600 });
+R(main, 1298, 264, 526, 124, C.greenFill, C.greenDim, 14);
+T(main, 1332, 304, 'work area at', 27, C.greenLabel);
+const tData = T(main, 1332, 352, 'none', 38, C.muted, { m: 1, w: 600 });
+const ringN1 = R(main, 754, 256, 524, 140, 'none', C.yellow, 18, 4);
+const ringN2 = R(main, 1290, 256, 542, 140, 'none', C.yellow, 18, 4);
+
+const ptr = G(main);
+const ptrLine = P(ptr, 'M1561 394 L1561 446 L1138 446 L1138 496', C.cyan, 4);
+P(ptr, 'M1124 486 L1138 502 L1152 486', C.cyan, 4);
+
+T(main, 762, 476, 'Request memory', 26, C.muted);
+const CELLS = [[762, 180], [954, 368], [1334, 236], [1582, 242]];
+const used = [];
+CELLS.forEach(([x, w], i) => {
+  R(main, x, 510, w, 112, C.chip, C.chipLine, 10);
+  if (i !== 1) used.push(R(main, x, 510, w, 112, C.used, C.greenDim, 10, 2));
+});
+const gWork = G(main);
+R(gWork, 954, 510, 368, 112, C.greenFill, C.green, 10, 3);
+T(gWork, 1138, 566, 'work area', 32, C.green, { a: 'middle', w: 600 });
+const gFree = G(main);
+E('rect', { x: 954, y: 510, width: 368, height: 112, rx: 10, fill: C.chip, stroke: C.muted, 'stroke-width': 2, 'stroke-dasharray': '12 10' }, gFree);
+T(gFree, 1138, 552, 'freed', 30, C.muted, { a: 'middle', w: 600 });
+T(gFree, 1138, 590, 'not erased', 24, C.muted, { a: 'middle' });
+const gField = G(main);
+R(gField, 954, 510, 368, 112, C.redFill, C.red, 10, 3);
+const tField = T(gField, 1138, 566, 'form field f1', 32, C.redText, { a: 'middle', w: 600 });
+const tFieldSub = T(gField, 1138, 592, 'used as PHP’s work area', 24, C.redText, { a: 'middle' });
+const ringX = R(main, 946, 502, 384, 128, 'none', C.yellow, 14, 4);
+const tag = T(main, 1138, 664, V.X, 26, C.cyan, { a: 'middle', m: 1 });
+const callout = G(main);
+R(callout, 954, 634, 870, 66, C.redFill, C.red, 12, 2);
+T(callout, 978, 667, 'it says: put the next value at', 26, C.redText);
+T(callout, 1324, 667, V.T, 26, C.cyan, { m: 1, w: 600 });
+
+const gSet = G(main);
+T(gSet, 762, 724, 'A PHP setting', 26, C.muted);
+R(gSet, 762, 754, 1062, 104, C.chip, C.chipLine, 14);
+T(gSet, 796, 806, 'also run this file:', 32, C.text);
+const tSetting = T(gSet, 1076, 806, 'not set', 32, C.muted);
+T(gSet, 1790, 806, V.T, 26, C.cyan, { a: 'end', m: 1 });
+const ringS = R(gSet, 754, 746, 1078, 120, 'none', C.yellow, 18, 4);
+
+const flyP = G(main);
+const flyPr = R(flyP, 0, 0, 10, 10, C.redFill, C.red, 12, 3);
+const flyPt = T(flyP, 0, 0, '', 26, C.redText, { a: 'middle', w: 600 });
+const fly1 = G(main);
+const fly1r = R(fly1, 0, 0, 10, 10, C.redFill, C.red, 12, 3);
+const fly1t = T(fly1, 0, 0, 'form field f1', 32, C.redText, { a: 'middle', w: 600 });
+const fly2 = G(main);
+const fly2r = R(fly2, 0, 0, 10, 10, C.redFill, C.red, 10, 3);
+const fly2t = T(fly2, 0, 0, V.file, 26, C.redText, { a: 'middle', m: 1, w: 600 });
+
+// ---------- the leak: one card ----------
+const leak = G(stage);
+R(leak, 360, 280, 1200, 420, C.panel, C.chipLine, 22, 2);
+T(leak, 412, 342, 'What the server answers', 30, C.muted);
+T(leak, 412, 420, 'Fatal error: Allowed memory size of 134217728 bytes', 34, C.text, { m: 1 });
+T(leak, 412, 482, 'exhausted (tried to allocate', 34, C.text, { m: 1 });
+T(leak, 1004, 482, V.base.toString(), 34, C.cyan, { m: 1, w: 600 });
+T(leak, 1326, 482, 'bytes)', 34, C.text, { m: 1 });
+const leakRing = R(leak, 990, 452, 322, 60, 'none', C.yellow, 12, 4);
+const leakEq = G(leak);
+T(leakEq, 412, 580, '= 0x' + V.base.toString(16), 46, C.cyan, { m: 1, w: 600 });
+T(leakEq, 412, 640, 'where PHP’s request memory starts', 30, C.muted);
+
+const cap1 = T(stage, 112, 1010, '', 36, '#F2FAF4', { w: 600 });
+const cap2 = T(stage, 112, 1036, '', 36, '#F2FAF4', { w: 600 });
+
+const title = G(svg);
+T(title, 960, 440, 'PHP2Shell', 150, C.green, { a: 'middle', w: 600 });
+T(title, 960, 570, 'How one failed request lets the next one take over', 46, C.text, { a: 'middle' });
+T(title, 960, 650, 'CVE-2026-109618 · CVE-2026-109619', 30, C.muted, { a: 'middle', m: 1 });
+
+function place(r, tx, x, y, w, h) {
+  r.setAttribute('x', x); r.setAttribute('y', y); r.setAttribute('width', w); r.setAttribute('height', h);
+  tx.setAttribute('x', x + w / 2); tx.setAttribute('y', y + h / 2);
+}
+// which phase box is "now" while zoomed in (0-4 request 1, 5-9 request 2, -1 between)
+function phaseAt(t) {
+  if (t < 39) return 2;
+  if (t < 40) return 3;
+  if (t < 45) return 4;
+  if (t < 55) return -1;
+  if (t < 79.6) return 5;
+  if (t < 80.6) return 6;
+  return 7;
+}
+
+// ---------- the timeline ----------
+function setTime(rt) {
+  rt = clamp(rt, 0, DURATION);
+  // rt is real time; t is the story clock, which stands still during the preparation scene
+  const inPrep = rt > PREP[0] && rt < PREP[1];
+  const t = rt <= PREP[0] ? rt : Math.max(PREP[0], rt - SHIFT);
+  op(title, 1 - seg(t, 3.4, 4.4));
+  op(stage, seg(t, 3.8, 4.8) * (1 - seg(t, UEND - 0.8, UEND)));
+
+  // z: 0 = lifecycle (wide), 1 = zoomed into the request and the worker
+  const z = seg(t, 25, 26.5) - seg(t, 88, 89.5);
+  const stripMode = z > 0.5;
+  const early = t < 50;
+
+  // captions
+  let c = null, ct = t;
+  if (inPrep) { ct = rt; for (const k of PREP_CAPS) if (rt >= k[0] && rt < k[1]) c = k; }
+  else for (const k of CAPS) if (t >= k[0] && t < k[1]) c = k;
+  if (c) {
+    const a = win(ct, c[0], c[1], 0.4);
+    cap1.textContent = c[2]; cap2.textContent = c[3] || '';
+    cap1.setAttribute('y', c[3] ? 990 : 1012);
+    op(cap1, a); op(cap2, a);
+  } else { op(cap1, 0); op(cap2, 0); }
+
+  // phase boxes
+  const ph = inPrep ? -2 : phaseAt(t);   // -2: the earlier, ordinary requests
+  const sweep = t >= 5 && t < 10.5 ? Math.floor((t - 5) / 1.1) : -1;   // request 1, box by box
+  boxes.forEach((b, i) => {
+    const x = lerp(wideX(i), stripX(i), z), y = lerp(wideY(i), 44, z);
+    const w = lerp(320, 160, z), h = lerp(124, 22, z);
+    b.r.setAttribute('x', x); b.r.setAttribute('y', y); b.r.setAttribute('width', w); b.r.setAttribute('height', h);
+    b.r.setAttribute('rx', lerp(16, 11, z));
+    b.n.setAttribute('x', x + w / 2); b.n.setAttribute('y', y + h * 0.37);
+    b.s.setAttribute('x', x + w / 2); b.s.setAttribute('y', y + h * 0.73);
+    op(b.n, 1 - z * 2.2); op(b.s, 1 - z * 2.2);
+    let fill = C.chip, stroke = C.chipLine, sw = 2, nc = C.text, sc = C.muted, sub = PH[i % 5][1];
+    if (stripMode) {
+      fill = i === ph ? C.yellow : (ph >= 0 ? i < ph : ph === -1 && i < 5) ? C.past : C.line; stroke = 'none';
+    } else if (early) {
+      if (i === sweep) { fill = C.yellowFill; stroke = C.yellow; sw = 3; }
+      if (t >= 11 && t < 17 && i === 5) { fill = C.yellowFill; stroke = C.yellow; sw = 3; }
+      if (t >= 13 && t < 17 && i === 6) { fill = C.greenFill; stroke = C.green; sw = 3; nc = C.green; }
+      if (t >= 17.6 && i === 2) { fill = C.redFill; stroke = C.red; sw = 3; nc = C.redText; sc = C.redText; sub = 'runs out of memory'; }
+      if (t >= 21 && i === 5) { fill = C.redFill; stroke = C.red; sw = 3; nc = C.redText; sc = C.redText; sub = 'trusts the old globals'; }
+    } else {
+      if (t >= 90.4 && i === 5) { fill = C.greenFill; stroke = C.green; sw = 3; nc = C.green; sc = C.greenLabel; sub = 'globals reset first'; }
+      if (t >= 92 && i === 2) { fill = C.greenFill; stroke = C.green; sw = 3; nc = C.green; sc = C.greenLabel; sub = 'stops cleanly'; }
+    }
+    b.r.setAttribute('fill', fill); b.r.setAttribute('stroke', stroke); b.r.setAttribute('stroke-width', sw);
+    b.n.setAttribute('fill', nc); b.s.setAttribute('fill', sc); b.s.textContent = sub;
+  });
+  op(strip, seg(z, 0.6, 1));
+  phaseText.textContent = ph === -2 ? 'earlier: a few ordinary requests' : ph < 0 ? 'between requests' : 'Request ' + (ph < 5 ? 1 : 2) + ' · ' + PH[ph % 5][0];
+  phaseText.setAttribute('x', ph === -2 ? 112 : ph < 0 ? 944 : stripX(ph));
+  phaseText.setAttribute('text-anchor', ph === -2 ? 'start' : ph < 0 ? 'middle' : (ph % 5 > 2 ? 'end' : 'start'));
+  if (ph >= 0 && ph % 5 > 2) phaseText.setAttribute('x', stripX(ph) + 160);
+  phaseText.setAttribute('fill', ph < 0 ? C.muted : C.yellow);
+
+  // lifecycle extras
+  op(wide, 1 - seg(z, 0, 0.55));
+  scaleAbout(wide, 1 + 0.12 * z, 960, 560);
+  const left = early ? t >= 18.6 : false;
+  bandVal.textContent = 'decoding in progress: ' + (left ? '1' : '0');
+  bandVal.setAttribute('fill', left ? C.yellow : C.green);
+  op(bandRing, (win(t, 18.6, 24.6, 0.4)) * pulse(t));
+  op(lateTag, early ? seg(t, 22.4, 23.2) : 0);
+  op(fixTag2, early ? 0 : seg(t, 90.4, 91.2));
+  op(fixTag1, early ? 0 : seg(t, 92.0, 92.8));
+
+  // main scene, dimmed while the leak card is up
+  const dim = win(t, 48.2, 55.0, 0.6);
+  op(main, seg(z, 0.45, 1) * (1 - 0.96 * dim));
+  scaleAbout(main, lerp(0.92, 1, z), 960, 540);
+  op(leak, dim);
+  op(leakRing, win(t, 50.0, 54.4, 0.4) * pulse(t));
+  op(leakEq, seg(t, 51.4, 52.2));
+
+  // requests slide in from the left and back out
+  const v1 = seg(t, 27.0, 28.2) - seg(t, 44.0, 45.2);
+  const v2 = seg(t, 55.3, 56.5);
+  req1.setAttribute('transform', 'translate(' + lerp(-700, 0, v1) + ' 0)');
+  req2.setAttribute('transform', 'translate(' + lerp(-700, 0, v2) + ' 0)');
+  op(req1, v1 > 0.01 ? 1 : 0); op(req2, v2 > 0.01 ? 1 : 0);
+  const vp = PREP_REQ.map(([a]) => seg(rt, a, a + 1.0) - seg(rt, a + 3.3, a + 3.8));
+  prepReqs.forEach((g, i) => {
+    g.setAttribute('transform', 'translate(' + lerp(-700, 0, vp[i]) + ' 0)');
+    op(g, vp[i] > 0.01 ? 1 : 0);
+  });
+  let flying = 0;
+  PREP_REQ.forEach(([a, , text, mono, y]) => {
+    if (rt < a + 2.0 || rt >= a + 3.5) return;
+    const k = seg(rt, a + 2.0, a + 3.4);
+    place(flyPr, flyPt, 80, lerp(300, y, k), 562, lerp(70, 48, k));
+    flyPt.textContent = text; flyPt.setAttribute('class', mono ? 'm' : '');
+    flying = 1;
+  });
+  op(flyP, flying);
+  op(waiting, 1 - Math.max(v1, v2, ...vp));
+  op(reqArrow, Math.max(v1, v2, ...vp) * 0.9);
+  op(stamp, seg(t, 37.8, 38.4));
+  op(resp, seg(t, 83.4, 84.2));
+  op(ringUp, win(t, 63.3, 66.6, 0.4) * pulse(t));
+
+  // each session file appears when its preparation request has been saved
+  op(sA, seg(rt, 30.3, 30.8)); op(sB, seg(rt, 34.5, 35.0)); op(sC, seg(rt, 38.5, 39.0));
+  op(ringA, win(t, 28.6, 31.0, 0.4) * pulse(t));
+  op(ringB, win(t, 72.8, 75.0, 0.4) * pulse(t));
+  op(ringC, win(t, 80.6, 83.6, 0.4) * pulse(t));
+
+  // the two notes
+  const noted = t >= 30.6;
+  tLevel.textContent = noted ? '1' : '0';
+  tData.textContent = noted ? V.X : 'none';
+  tData.setAttribute('fill', noted ? C.cyan : C.muted);
+  op(ringN1, (win(t, 30.6, 33.0, 0.3) + win(t, 41.6, 45.0, 0.4) + win(t, 67.0, 70.4, 0.4)) * pulse(t));
+  op(ringN2, (win(t, 30.6, 33.0, 0.3) + win(t, 41.6, 45.0, 0.4)) * pulse(t));
+
+  // pointer from the note into request memory: dashed while it is stale
+  op(ptr, seg(t, 31.0, 31.8));
+  ptrLine.setAttribute('stroke-dasharray', t >= 41.2 && t < 68.4 ? '14 12' : 'none');
+
+  // what sits at address X
+  op(gWork, seg(t, 30.6, 31.6) * (1 - seg(t, 41.0, 42.0)));
+  op(gFree, seg(t, 41.0, 42.0) * (1 - seg(t, 60.3, 60.8)));
+  op(gField, seg(t, 60.3, 60.8));
+  const inUse = seg(t, 31.0, 32.0) * (1 - seg(t, 41.0, 42.0)) + seg(t, 57.0, 58.0);
+  used.forEach(u => op(u, inUse * 0.9));
+  const sub = seg(t, 68.6, 69.4);
+  tField.setAttribute('y', lerp(566, 548, sub));
+  op(tFieldSub, sub);
+  op(ringX, (win(t, 60.6, 63.0, 0.4) + win(t, 68.4, 70.8, 0.4)) * pulse(t));
+  const co = seg(t, 71.4, 72.2);
+  op(callout, co); op(tag, seg(t, 30.8, 31.6) * (1 - co));
+
+  // memory gauge
+  let fill = 0.08;
+  if (t >= 30.6 && t < 34) fill = lerp(0.08, 0.4, seg(t, 30.6, 34));
+  else if (t >= 34 && t < 41) fill = lerp(0.4, 1, seg(t, 34, 37));
+  else if (t >= 41 && t < 43) fill = lerp(1, 0.08, seg(t, 41, 42.2));
+  else if (t >= 56) fill = lerp(0.08, 0.3, seg(t, 56, 60));
+  gaugeFill.setAttribute('width', (286 * fill).toFixed(1));
+  gaugeFill.setAttribute('fill', fill > 0.97 ? C.red : C.greenDim);
+  op(limitText, win(t, 37.0, 41.4, 0.4));
+
+  // the setting shows up when it is about to be written
+  op(gSet, seg(t, 72.6, 73.6));
+  const set = t >= 77;
+  tSetting.textContent = set ? V.file : 'not set';
+  tSetting.setAttribute('fill', set ? C.red : C.muted);
+  tSetting.setAttribute('class', set ? 'm' : '');
+  tSetting.setAttribute('font-weight', set ? 600 : 400);
+  op(ringS, (win(t, 77.0, 79.8, 0.4) + win(t, 83.4, 87.2, 0.4)) * pulse(t));
+
+  // field f1 travels from the request into request memory
+  const k1 = seg(t, 58.0, 60.4);
+  place(fly1r, fly1t, lerp(80, 954, k1), lerp(300, 510, k1), lerp(562, 368, k1), 112);
+  op(fly1, t >= 58 && t < 60.6 ? 1 : 0);
+  // the value from session B travels into the setting
+  const k2 = seg(t, 74.6, 77.0);
+  place(fly2r, fly2t, lerp(80, 1064, k2), lerp(758, 776, k2), lerp(562, 330, k2), lerp(48, 60, k2));
+  op(fly2, t >= 74.6 && t < 77.1 ? 1 : 0);
+}
+window.setTime = setTime;
+window.DURATION = DURATION;
+
+// ---------- live playback ----------
+const q = new URLSearchParams(location.search);
+// Beat starts in real time: the title, then one per caption.
+const real = s => (s <= PREP[0] ? s : s + SHIFT);
+const stops = [0].concat(CAPS.map(c => real(c[0])), PREP_CAPS.map(c => c[0])).sort((a, b) => a - b);
+if (q.has('t')) {
+  setTime(parseFloat(q.get('t')));
+} else if (q.has('embed')) {
+  // Driven by the slide deck through postMessage:
+  //   {beat: n}              plays beat n and holds at its end
+  //   {beat: n, jump: true}  shows the end of beat n at once
+  let raf = 0;
+  // hold just before the caption starts to fade out
+  const endOf = i => Math.min((stops[i + 1] ?? DURATION) - 0.5, DURATION - 1.2);
+  const show = (i, jump) => {
+    cancelAnimationFrame(raf);
+    i = clamp(Math.round(i), 0, stops.length - 1);
+    const from = stops[i], to = endOf(i);
+    if (jump) { setTime(to); return; }
+    const started = performance.now();
+    const tick = now => {
+      const t = Math.min(to, from + (now - started) / 1000);
+      setTime(t);
+      if (t < to) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+  };
+  addEventListener('message', e => { const d = e.data; if (d && typeof d.beat === 'number') show(d.beat, d.jump); });
+  show(0, false);
+} else if (!q.has('manual')) {
+  let t0 = performance.now(), paused = false, at = 0;
+  const tick = now => {
+    if (!paused) { at = ((now - t0) / 1000) % (DURATION + 1.5); setTime(at); }
+    requestAnimationFrame(tick);
+  };
+  addEventListener('keydown', e => {
+    if (e.code === 'Space') { paused = !paused; if (!paused) t0 = performance.now() - at * 1000; }
+    if (e.code === 'ArrowRight') at = stops.find(s => s > at + 0.05) ?? stops[stops.length - 1];
+    if (e.code === 'ArrowLeft') at = [...stops].reverse().find(s => s < at - 1.2) ?? 0;
+    if (e.code === 'ArrowRight' || e.code === 'ArrowLeft') { t0 = performance.now() - at * 1000; setTime(at); }
+  });
+  requestAnimationFrame(tick);
+} else {
+  setTime(0);
+}
+</script>
+</body>
+</html>
